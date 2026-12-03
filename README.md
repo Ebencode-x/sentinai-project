@@ -262,3 +262,5 @@ sentinai-project/
 ## License
 
 MIT. Free to use, modify, and distribute.
+
+Dev environment: WSL2 + Ubuntu 24.04 + IntelliJ
