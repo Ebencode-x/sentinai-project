@@ -31,20 +31,6 @@ def _run(module: str, attr: str, var: str, value: str):
     ("module", "attr", "var", "value", "expected"),
     [
         ("src.core.rate_limiter", "_LLM_MAX_PER_MINUTE", "SENTINAI_LLM_RATE_LIMIT", "25", "25"),
-        (
-            "src.services.resource_enforcer",
-            "_HARD_MAX_MEMORY_MB",
-            "SENTINAI_SANDBOX_MAX_MEMORY_MB",
-            "512",
-            "512",
-        ),
-        (
-            "src.services.resource_enforcer",
-            "_HARD_MAX_CPUS",
-            "SENTINAI_SANDBOX_MAX_CPUS",
-            "1.5",
-            "1.5",
-        ),
     ],
 )
 def test_valid_override_is_applied(module, attr, var, value, expected):
@@ -63,21 +49,7 @@ def test_valid_override_is_applied(module, attr, var, value, expected):
             "abc",
             "whole number",
         ),
-        (
-            "src.services.resource_enforcer",
-            "_HARD_MAX_TIMEOUT_S",
-            "SENTINAI_SANDBOX_MAX_TIMEOUT_S",
-            "ten",
-            "whole number",
-        ),
         ("src.core.rate_limiter", "_LLM_MAX_PER_MINUTE", "SENTINAI_LLM_RATE_LIMIT", "0", "minimum"),
-        (
-            "src.services.resource_enforcer",
-            "_HARD_MAX_MEMORY_MB",
-            "SENTINAI_SANDBOX_MAX_MEMORY_MB",
-            "8",
-            "minimum",
-        ),
     ],
 )
 def test_bad_value_fails_naming_the_variable(module, attr, var, value, fragment):

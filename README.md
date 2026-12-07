@@ -77,7 +77,6 @@ Storage: accounts, sessions and audit events live in a SQL database (SQLite by d
 - AST-level semantic patch validation
 - Prompt injection defense
 - Secret sanitizer (pattern and entropy based)
-- Sandbox execution block
 - Autonomy setting: "Propose only" (default) or "Auto-create GitHub PR"
 - Rollback ledger for applied patches, admin only, propose then confirm
 
