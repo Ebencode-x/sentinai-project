@@ -16,7 +16,7 @@ Running a production-grade AI tool has real infrastructure costs:
 | Anthropic Claude API | LLM-powered incident analysis and patch generation |
 | OpenAI API | Alternative LLM provider support |
 | Docker Hub | Public container registry (`ebencodex/sentinai:latest`) |
-| GitHub Actions | CI/CD pipeline — 686 tests on every push |
+| GitHub Actions | CI/CD pipeline, tests, lint and security checks on every push |
 | AWS (roadmap) | Production-grade cloud deployment |
 
 Every contribution directly funds the infrastructure and API costs that keep this project alive and free for the community.
