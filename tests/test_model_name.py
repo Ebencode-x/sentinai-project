@@ -26,7 +26,12 @@ class BoomClient(BaseLLMClient):
 
 
 def _incident():
-    return SimpleNamespace(incident_id="inc-test", trigger_line="boom")
+    return SimpleNamespace(
+        incident_id="inc-test",
+        trigger_line="boom",
+        stacktrace="",
+        context_before_error="",
+    )
 
 
 def test_suggestion_model_defaults_to_none():

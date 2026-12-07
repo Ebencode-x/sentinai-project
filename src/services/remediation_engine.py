@@ -19,6 +19,7 @@ from src.integrations.patch_utils import (
 from src.models.events import LogIncident, RemediationSuggestion
 from src.services.incident_redaction import redact_incident
 from src.services.policy_engine import PatchPolicyEngine
+from src.services.prompt_injection_detector import scan_incident_fields
 
 logger = logging.getLogger(__name__)
 
@@ -121,6 +122,34 @@ class RemediationEngine:
                 "%d secret(s) redacted before analysis of incident %s",
                 redacted,
                 incident.incident_id,
+            )
+        injection = scan_incident_fields(
+            {
+                "trigger_line": incident.trigger_line,
+                "stacktrace": incident.stacktrace or "",
+                "context_before_error": incident.context_before_error or "",
+            }
+        )
+        if injection.is_injection:
+            labels = ", ".join(dict.fromkeys(injection.labels))
+            logger.warning(
+                "Prompt injection blocked for incident %s: field=%s labels=%s",
+                incident.incident_id,
+                injection.flagged_field,
+                labels,
+            )
+            base = self._stub.analyze_incident(incident)
+            return base.model_copy(
+                update={
+                    "source": "fallback",
+                    "provider_error": (
+                        f"Injection BLOCK: field {injection.flagged_field}: {labels}"
+                    ),
+                    "model": self._stub.model_name,
+                    "proposed_patch": None,
+                    "autonomy_mode": autonomy_mode,
+                    "confidence": 0.1,
+                }
             )
         if not llm_rate_limiter.consume():
             logger.warning("LLM rate limit exceeded — returning stub fallback.")
