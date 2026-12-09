@@ -38,8 +38,10 @@ class _LLMJsonResponse(BaseModel):
     config_change: str = Field(..., min_length=1)
     confidence: float = Field(..., ge=0.0, le=1.0)
     risks: str = Field(..., min_length=1)
-    patch_file: str = Field(..., min_length=1)
-    proposed_patch: str = Field(..., min_length=1)
+    # Empty string is a valid answer for patch_file and proposed_patch:
+    # it means the model could not see the exact source lines.
+    patch_file: str = Field(...)
+    proposed_patch: str = Field(...)
     test_guidance: str = Field(..., min_length=1)
 
 
@@ -271,16 +273,21 @@ def _incident_prompt(incident: LogIncident) -> str:
         '  "config_change": "description of any config tuning needed",',
         '  "confidence": 0.0,',
         '  "risks": "what could go wrong applying this fix",',
-        '  "patch_file": "repo-relative path of the file to patch e.g. src/services/handler.py",',
+        '  "patch_file": "repo-relative path of the file to patch, or empty string if no patch",',
         '  "proposed_patch": '
-        '    "unified diff with --- a/file and +++ b/file headers showing the exact change",',
+        '    "unified diff with --- a/file and +++ b/file headers, or empty string if no patch",',
         '  "test_guidance": "numbered list of unit tests to write to validate the patch"',
         "}",
         "",
         "Rules:",
         "- confidence must be a float between 0.0 and 1.0",
-        "- proposed_patch MUST be a valid unified diff starting with --- a/<file> and +++ b/<file>",
-        "- patch_file MUST be the repo-relative path matching the --- a/<file> header",
+        "- Only write a diff in proposed_patch if the exact lines you change, with their",
+        "  indentation, are visible in the stacktrace or context below.",
+        "- A traceback shows the failing line but not reliable indentation or nearby code.",
+        "- If you cannot see the exact lines, set proposed_patch and patch_file to empty",
+        "  strings and describe the change in code_fix. Never guess or invent source lines.",
+        "- A non-empty proposed_patch MUST be a unified diff starting with --- a/<file>",
+        "  and +++ b/<file>, and patch_file MUST match that header path.",
         "- test_guidance should be a numbered list of specific test cases",
         "- No markdown, no code fences, no text before or after the JSON",
         '- Escape any double quotes inside string values with \\"',
@@ -363,6 +370,13 @@ def _try_parse_json(
         logger.debug("Pydantic validation error: %s", exc)
         return None
 
+    has_patch = bool(validated.proposed_patch.strip())
+    if has_patch and not validated.patch_file.strip():
+        logger.debug("proposed_patch present but patch_file empty; rejecting response.")
+        return None
+    proposed_patch = validated.proposed_patch if has_patch else None
+    patch_file = validated.patch_file if has_patch else None
+
     return RemediationSuggestion(
         summary=validated.summary,
         proposed_code_fix=validated.code_fix,
@@ -371,8 +385,8 @@ def _try_parse_json(
         risks=validated.risks,
         source=source,
         provider_error=None,
-        patch_file=validated.patch_file,
-        proposed_patch=validated.proposed_patch,
+        patch_file=patch_file,
+        proposed_patch=proposed_patch,
         test_guidance=validated.test_guidance,
     )
 
@@ -402,7 +416,7 @@ def _try_parse_sections(
         risks=sections.get("RISKS", "No risks provided."),
         source=source,
         provider_error=None,
-        proposed_patch=sections.get("PROPOSED_PATCH", None),
+        proposed_patch=sections.get("PROPOSED_PATCH") or None,
         test_guidance=sections.get("TEST_GUIDANCE", None),
     )
 
