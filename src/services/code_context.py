@@ -175,3 +175,19 @@ def build_code_context(
     if not windows:
         return None
     return CodeContext(text="\n\n".join(blocks), windows=tuple(windows), dropped_frames=dropped)
+
+
+def parse_csv(raw: str) -> tuple[str, ...]:
+    """Split a comma separated env value into trimmed, non empty items."""
+    return tuple(item.strip() for item in (raw or "").split(",") if item.strip())
+
+
+def parse_source_pairs(raw: str) -> frozenset[tuple[str, str]]:
+    """Read "account_id/source_name" items. A malformed item is ignored (fail closed)."""
+    pairs: set[tuple[str, str]] = set()
+    for item in parse_csv(raw):
+        account_id, sep, name = item.partition("/")
+        account_id, name = account_id.strip(), name.strip()
+        if sep and account_id and name:
+            pairs.add((account_id, name))
+    return frozenset(pairs)

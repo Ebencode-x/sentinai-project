@@ -262,6 +262,35 @@ class GitHubClient:
             logger.warning("Could not fetch current sha for %s: %s", patch_file, exc)
             return None
 
+    def read_file(self, path: str, ref: str | None = None, max_bytes: int = 200_000) -> str | None:
+        """Return a text file from the repo, or None for anything unusual.
+
+        Used to show source to the model, so every failure means "no source":
+        a directory, a file over max_bytes, a non UTF-8 file or any API error.
+        """
+        try:
+            ref = ref or self._repo.default_branch
+            gh_file = self._repo.get_contents(path, ref=ref)
+            if isinstance(gh_file, list) or gh_file.type != "file" or gh_file.size > max_bytes:
+                return None
+            return base64.b64decode(gh_file.content).decode("utf-8")
+        except Exception as exc:
+            logger.warning("Could not read %s: %s", path, exc)
+            return None
+
+    def list_paths(self, ref: str | None = None) -> list[str] | None:
+        """List the file paths of the repo, or None when the list is unknown or incomplete."""
+        try:
+            ref = ref or self._repo.default_branch
+            tree = self._repo.get_git_tree(ref, recursive=True)
+            if tree.raw_data.get("truncated"):
+                logger.warning("Repo tree is truncated, the file list is not used")
+                return None
+            return [entry.path for entry in tree.tree if entry.type == "blob"]
+        except Exception as exc:
+            logger.warning("Could not list repo files: %s", exc)
+            return None
+
     def revert_patch(
         self,
         patch_file: str,

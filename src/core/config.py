@@ -28,6 +28,11 @@ class Settings:
     incident_dedupe_window: int = env_int("INCIDENT_DEDUPE_WINDOW", 200, minimum=1)
     github_token: str = os.getenv("GITHUB_TOKEN", "")
     github_repo: str = os.getenv("GITHUB_REPO", "")
+    code_context_sources: str = os.getenv("SENTINAI_CODE_CONTEXT_SOURCES", "")
+    code_path_prefixes: str = os.getenv("SENTINAI_CODE_PATH_PREFIXES", "")
+    code_window_lines: int = env_int("SENTINAI_CODE_WINDOW_LINES", 30, minimum=1)
+    code_max_frames: int = env_int("SENTINAI_CODE_MAX_FRAMES", 3, minimum=1)
+    code_max_bytes: int = env_int("SENTINAI_CODE_MAX_BYTES", 16384, minimum=1024)
     autonomy_mode: str = env_choice("AUTONOMY_MODE", "propose_only", AUTONOMY_MODES)
 
     cors_origins: str = os.getenv("SENTINAI_CORS_ORIGINS", "")  # comma-separated
