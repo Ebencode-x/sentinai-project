@@ -197,6 +197,23 @@ class PatchPolicyEngine:
     # Internal helpers
     # ------------------------------------------------------------------
 
+    def is_readable(self, path: str) -> bool:
+        """Return True when a file may be shown to the model.
+
+        Reading follows the same rules as patching: a clean repo-relative path,
+        outside blocked_paths and inside allowed_paths. An empty allowed_paths
+        list reads nothing.
+        """
+        from src.integrations.patch_utils import PatchRejected, normalize_repo_path
+
+        if not self._policy.get("allowed_paths"):
+            return False
+        try:
+            clean = normalize_repo_path(path)
+        except PatchRejected:
+            return False
+        return not self._is_blocked_path(clean) and self._is_allowed_path(clean)
+
     def _is_blocked_path(self, path: str) -> bool:
         blocked = self._policy.get("blocked_paths", [])
         return any(path.startswith(b.rstrip("/")) for b in blocked)
@@ -205,7 +222,7 @@ class PatchPolicyEngine:
         allowed = self._policy.get("allowed_paths", [])
         if not allowed:
             return True
-        return any(path.startswith(a.rstrip("/")) for a in allowed)
+        return any(path == a.rstrip("/") or path.startswith(a.rstrip("/") + "/") for a in allowed)
 
     def _check_forbidden_patterns(self, patch: str) -> list[str]:
         patterns = self._policy.get("forbidden_patterns", [])
