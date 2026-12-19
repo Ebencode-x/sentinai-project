@@ -17,7 +17,8 @@ from src.integrations.patch_utils import (
     parse_single_file_patch,
 )
 from src.models.events import LogIncident, RemediationSuggestion
-from src.services.incident_redaction import redact_incident
+from src.services.code_context import CodeContextLimits, build_code_context, parse_csv
+from src.services.incident_redaction import redact_incident, redact_text
 from src.services.policy_engine import PatchPolicyEngine
 from src.services.prompt_injection_detector import scan_incident_fields
 
@@ -112,8 +113,68 @@ class RemediationEngine:
             return suggestion.model_copy(update={"provider_error": note}), True
         return suggestion, False
 
+    def _with_code_context(self, incident: LogIncident) -> LogIncident:
+        """Attach redacted source windows for the traceback frames.
+
+        Every problem means "no source", never a failed analysis. The text goes
+        through secret redaction and the injection scan before the model sees it.
+        """
+        github = self._github
+        policy = getattr(self, "_policy", None)
+        if github is None or policy is None or not incident.stacktrace:
+            return incident
+        try:
+            paths: list[list[str] | None] = []
+
+            def list_paths() -> list[str] | None:
+                if not paths:
+                    paths.append(github.list_paths())
+                return paths[0]
+
+            context = build_code_context(
+                incident.stacktrace,
+                prefixes=parse_csv(settings.code_path_prefixes),
+                is_readable=policy.is_readable,
+                read_file=github.read_file,
+                list_paths=list_paths,
+                limits=CodeContextLimits(
+                    window_lines=settings.code_window_lines,
+                    max_frames=settings.code_max_frames,
+                    max_bytes=settings.code_max_bytes,
+                ),
+            )
+            if context is None:
+                return incident
+            text, redacted = redact_text(context.text)
+            if redacted:
+                logger.warning(
+                    "%d secret(s) redacted from the code context of incident %s",
+                    redacted,
+                    incident.incident_id,
+                )
+            check = scan_incident_fields({"code_context": text})
+            if check.is_injection:
+                logger.warning(
+                    "Code context dropped for incident %s: injection labels=%s",
+                    incident.incident_id,
+                    ", ".join(dict.fromkeys(check.labels)),
+                )
+                return incident
+            logger.info(
+                "Code context for incident %s: %s",
+                incident.incident_id,
+                ", ".join(f"{w.path}:{w.first_line}-{w.last_line}" for w in context.windows),
+            )
+            return incident.model_copy(update={"code_context": text})
+        except Exception as exc:
+            logger.warning("Code context skipped for incident %s: %s", incident.incident_id, exc)
+            return incident
+
     def suggest_fix(
-        self, incident: LogIncident, autonomy_mode: str = "propose_only"
+        self,
+        incident: LogIncident,
+        autonomy_mode: str = "propose_only",
+        allow_code_context: bool = False,
     ) -> RemediationSuggestion:
         """Ask the configured LLM client for remediation guidance."""
         incident, redacted = redact_incident(incident)
@@ -162,6 +223,9 @@ class RemediationEngine:
                     "confidence": 0.1,
                 }
             )
+
+        if allow_code_context:
+            incident = self._with_code_context(incident)
 
         t0 = time.perf_counter()
         suggestion = None

@@ -32,6 +32,11 @@ class LogIncident(BaseModel):
     status: IncidentStatus = "open"
     resolved_at: datetime | None = None
     resolved_by: str | None = None
+    code_context: str | None = Field(
+        default=None,
+        exclude=True,
+        description="Redacted source windows for the model. Never stored or returned.",
+    )
 
 
 class RemediationSuggestion(BaseModel):
