@@ -257,6 +257,18 @@ def _system_prompt() -> str:
     )
 
 
+def _source_section(incident: LogIncident) -> list[str]:
+    """Prompt lines for the source windows, or nothing when there are none."""
+    code = getattr(incident, "code_context", None)
+    if not code:
+        return []
+    return [
+        "",
+        "Source code (read from the repository, lines exactly as in the file):",
+        code,
+    ]
+
+
 def _incident_prompt(incident: LogIncident) -> str:
     from src.core.sanitizer import sanitize_incident_for_prompt
 
@@ -282,7 +294,12 @@ def _incident_prompt(incident: LogIncident) -> str:
         "Rules:",
         "- confidence must be a float between 0.0 and 1.0",
         "- Only write a diff in proposed_patch if the exact lines you change, with their",
-        "  indentation, are visible in the stacktrace or context below.",
+        "  indentation, are visible in the Source code section or the context below.",
+        "- Each line in the Source code section is: marker, number, '|', one space,",
+        "  then the file line exactly. The marker is '>' on the failing line,",
+        "  else a space. The marker, number and '|' are not part of the file:",
+        "  never copy them into the diff.",
+        "- A header line starting with '#' names the file and range of a block.",
         "- A traceback shows the failing line but not reliable indentation or nearby code.",
         "- If you cannot see the exact lines, set proposed_patch and patch_file to empty",
         "  strings and describe the change in code_fix. Never guess or invent source lines.",
@@ -298,6 +315,7 @@ def _incident_prompt(incident: LogIncident) -> str:
         f"Context before error:\n{context}",
         "",
         f"Stacktrace:\n{stacktrace}",
+        *_source_section(incident),
     ]
     return "\n".join(lines)
 

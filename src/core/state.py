@@ -65,6 +65,16 @@ class AppState:
         self.last_scan_new_incidents = added
         return added
 
+    def _code_context_allowed(self, incident: LogIncident, account_id: str | None) -> bool:
+        """True only for a source listed as account_id/source_name in the env setting."""
+        if not account_id or not incident.source:
+            return False
+        from src.core.config import settings
+        from src.services.code_context import parse_source_pairs
+
+        pairs = parse_source_pairs(settings.code_context_sources)
+        return (account_id, incident.source) in pairs
+
     def analyse_new_incident(
         self, incident: LogIncident, account_id: str | None, incident_pk: str | None
     ) -> None:
@@ -73,9 +83,13 @@ class AppState:
         Used by the log-file scan and by the event worker, so an incident is handled
         the same way wherever it came from.
         """
-        suggestion = self.remediation_engine.suggest_fix(
-            incident, autonomy_mode=self.current_autonomy_mode()
-        )
+        autonomy_mode = self.current_autonomy_mode()
+        if self._code_context_allowed(incident, account_id):
+            suggestion = self.remediation_engine.suggest_fix(
+                incident, autonomy_mode=autonomy_mode, allow_code_context=True
+            )
+        else:
+            suggestion = self.remediation_engine.suggest_fix(incident, autonomy_mode=autonomy_mode)
         if account_id and incident_pk:
             self._store_suggestion(account_id, incident_pk, suggestion)
         self._record_audit(incident, suggestion)
